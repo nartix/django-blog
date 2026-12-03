@@ -4,11 +4,12 @@ x-app-base: &app-base
     dockerfile: Dockerfile.prod
   image: django-blog:local
   restart: unless-stopped
-  environment:
+  environment: &app-env
     DJANGO_DEBUG: "False"
     DJANGO_COLLECTSTATIC: "false"
     ELASTICSEARCH_INIT_ON_STARTUP: "false"
     VAULT_ENV_FILE: /vault/secrets/app.env
+    VAULT_POSTGRESQL_CA_FILE: /vault/secrets/postgresql-ca.crt
     VAULT_ENV_TIMEOUT: "180"
   volumes:
     - vault-secrets:/vault/secrets:ro
@@ -26,8 +27,8 @@ services:
     environment:
       VAULT_ADDR: ${VAULT_ADDR:?Set VAULT_ADDR before starting Docker Compose}
     secrets:
-      - source: vault-token
-        target: vault-token
+      - vault-role-id
+      - vault-secret-id
     volumes:
       - ./vault-agent/agent.hcl:/vault/config/agent.hcl:ro
       - ./vault-agent/templates:/vault/templates:ro
@@ -44,11 +45,8 @@ services:
     container_name: django-blog-web
     command: ["prod"]
     environment:
-      DJANGO_DEBUG: "False"
+      <<: *app-env
       DJANGO_COLLECTSTATIC: "true"
-      ELASTICSEARCH_INIT_ON_STARTUP: "false"
-      VAULT_ENV_FILE: /vault/secrets/app.env
-      VAULT_ENV_TIMEOUT: "180"
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -62,11 +60,7 @@ services:
     container_name: django-blog-kafka-consumer
     command: ["kafka"]
     environment:
-      DJANGO_DEBUG: "False"
-      DJANGO_COLLECTSTATIC: "false"
-      ELASTICSEARCH_INIT_ON_STARTUP: "false"
-      VAULT_ENV_FILE: /vault/secrets/app.env
-      VAULT_ENV_TIMEOUT: "180"
+      <<: *app-env
       KAFKA_TOPIC: djangologs
       KAFKA_TOPIC_GROUP: djangologs-group
 
@@ -79,5 +73,7 @@ volumes:
       o: size=16m,mode=0700
 
 secrets:
-  vault-token:
-    file: ${VAULT_TOKEN_FILE:-./vault-agent/.vault-token}
+  vault-role-id:
+    file: ./credentials/role-id
+  vault-secret-id:
+    file: ./credentials/secret-id

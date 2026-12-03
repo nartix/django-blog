@@ -22,3 +22,6 @@ vitejs/portfolio/dist
 
 staticfiles
 temp.yml
+
+# Local Vault AppRole credentials
+credentials/

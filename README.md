@@ -28,7 +28,7 @@ Live Demo: <a href='https://ferozfaiz.com/'>ferozfaiz.com</a>
 
 `docker-compose.prod.yml` runs Django/Gunicorn, Celery, the Kafka consumer, and a Vault Agent. The agent renders configuration and the PostgreSQL CA certificate into a shared in-memory volume. Application containers mount that volume read-only, and the web service binds only to `127.0.0.1:8000` behind the existing public routing.
 
-Build and recreate the web service using the production Compose file and the operator's existing Vault configuration. Keep the Vault token outside source control. The GitHub Actions workflow builds and pushes images to ECR; it does not roll out the running Compose services. See [Vault Agent setup](vault-agent/README.md) for the production inputs.
+The OVH deployment authenticates to Vault with AppRole. See [Vault Agent setup and redeploy](vault-agent/README.md) for credential files, startup checks, and deployment commands. The GitHub Actions workflow builds and pushes images to ECR. OVH rollout uses Docker Compose.
 
 ## Screenshots
 

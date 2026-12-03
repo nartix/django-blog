@@ -45,11 +45,7 @@ jobs:
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           ECR_REPOSITORY: portfolio-django-home
-          VAULT_ADDR: ${{ secrets.DJANGO_VAULT_ADDR }}
-          VAULT_TOKEN: ${{ secrets.DJANGO_VAULT_TOKEN }}
           IMAGE_TAG: ${{ env.IMAGE_TAG }}
         run: |
-          sed -i 's#{{ .Data.data.VAULT_ADDR }}#'"$VAULT_ADDR"'#g' Dockerfile.prod
-          sed -i 's#{{ .Data.data.VAULT_TOKEN }}#'"$VAULT_TOKEN"'#g' Dockerfile.prod
           docker build --no-cache -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG . -f Dockerfile.prod
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG

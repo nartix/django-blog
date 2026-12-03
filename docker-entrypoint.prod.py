@@ -23,10 +23,21 @@ def load_vault_env():
     timeout = int(os.environ.get("VAULT_ENV_TIMEOUT", DEFAULT_ENV_TIMEOUT_SECONDS))
     deadline = time.monotonic() + timeout
 
-    while not env_file.is_file() or env_file.stat().st_size == 0:
+    files = [env_file]
+    ca_file = os.environ.get("VAULT_POSTGRESQL_CA_FILE")
+    if ca_file:
+        files.append(Path(ca_file))
+
+    while True:
+        missing = [
+            str(path) for path in files if not path.is_file() or path.stat().st_size == 0
+        ]
+        if not missing:
+            break
+        waiting_for = ", ".join(missing)
         if time.monotonic() >= deadline:
-            raise TimeoutError(f"Timed out waiting for Vault env file: {env_file}")
-        log(f"Waiting for Vault env file at {env_file}")
+            raise TimeoutError(f"Timed out waiting for Vault files: {waiting_for}")
+        log(f"Waiting for Vault files: {waiting_for}")
         time.sleep(2)
 
     values = dotenv_values(env_file, interpolate=False)

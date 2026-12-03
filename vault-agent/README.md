@@ -1,69 +1,53 @@
-# Vault Agent Docker Compose
+# Vault Agent on OVH
 
-This deployment keeps Vault access out of the Django image. Vault Agent renders
-secrets into the shared `vault-secrets` tmpfs volume, and the app containers read
-`/vault/secrets/app.env` at startup.
+The production Compose deployment uses AppRole `django-blog-ovh-production`
+on the standard `approle` auth mount. The role has the
+`django-blog-ferozfaiz-com` policy. Vault Agent logs in with the RoleID and
+SecretID files, renews its session, and can log in again when needed. The
+credential files stay available across Agent and host restarts.
 
-## Local token file
+## Prepare the deployment
 
-Vault Agent reads the Vault address from `VAULT_ADDR`; it is not hardcoded in
-the Compose file or agent config.
+Use the production Vault address in the Compose environment or in the
+repository root's local `.env` file.
 
-Set the Vault address, create a token with the deployment policy, and save the
-generated token in a local file before starting Compose:
-
-```sh
-export VAULT_ADDR='<vault-address>'
-vault token create -policy="django-blog-ferozfaiz-com" -ttl="0"
-# Copy the generated token value into the file below.
-printf '%s' '<vault-token>' > vault-agent/.vault-token
-chmod 600 vault-agent/.vault-token
-```
-
-The token file is ignored by git and excluded from the Docker build context. You
-can also put `VAULT_ADDR=<vault-address>` in a local `.env` file because Docker
-Compose reads it automatically.
-
-Example `.env`:
-
-```sh
+```dotenv
 VAULT_ADDR=https://vault.example.com
 ```
 
-To use a token file in another location:
+Provision the deployment's existing RoleID and its SecretID through your
+credential delivery process. Store them as `credentials/role-id` and
+`credentials/secret-id` at the repository root, with the directory set to
+`0700` and the files to `0600`. Compose mounts both files read-only in the
+Agent. The files are excluded from Git and the image build context.
+
+## Redeploy on OVH
+
+Run from this checkout and keep the Compose project name `django-blog` to
+reuse its existing containers, network, and in-memory volume.
 
 ```sh
-VAULT_ADDR='<vault-address>' VAULT_TOKEN_FILE=/path/to/token docker compose -f docker-compose.prod.yml up -d
+docker compose -p django-blog -f docker-compose.prod.yml config --quiet
+docker compose -p django-blog -f docker-compose.prod.yml build django
+docker compose -p django-blog -f docker-compose.prod.yml up -d --no-build --pull never
+docker compose -p django-blog -f docker-compose.prod.yml ps
 ```
 
-## Build and run
-
-Build the local production image:
+The Agent's health check requires both rendered files. The Django, Celery,
+and Kafka entrypoints also wait up to 180 seconds for both files. That check
+runs when Docker restarts the containers after a reboot, including when
+Compose is absent during boot.
 
 ```sh
-docker compose -f docker-compose.prod.yml build
+docker compose -p django-blog -f docker-compose.prod.yml logs --tail=30 vault-agent
+curl -fsS -o /dev/null -w 'Projects HTTP %{http_code}\n' https://ferozfaiz.com/projects/
 ```
 
-Start the deployment:
+The Agent should report successful authentication and the Projects page
+should return HTTP 200. For an AppRole SecretID rotation, deliver the new
+file, then recreate the Agent so Docker remounts it. Verify a fresh login
+before revoking the old SecretID by its accessor.
 
 ```sh
-docker compose -f docker-compose.prod.yml up -d
-```
-
-The local production image is tagged as `django-blog:local`.
-
-## Verify
-
-Check that Vault Agent is healthy and rendered the secret files:
-
-```sh
-docker compose -f docker-compose.prod.yml ps vault-agent
-docker compose -f docker-compose.prod.yml logs --tail=50 vault-agent
-```
-
-The app containers read:
-
-```text
-/vault/secrets/app.env
-/vault/secrets/postgresql-ca.crt
+docker compose -p django-blog -f docker-compose.prod.yml up -d --no-deps --force-recreate vault-agent
 ```
